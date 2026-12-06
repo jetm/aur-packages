@@ -75,6 +75,11 @@ prepare() {
   cd "$_upstream-$pkgver"
   local p
   for p in "${_patches[@]}"; do
+    # makepkg re-extracts the tarball over an existing src/ without clearing it,
+    # so a file a previous run's patch created is still there and patch refuses
+    # to create it again, failing prepare(). Remove what this patch creates first.
+    awk '/^--- \/dev\/null/ { getline; sub(/^\+\+\+ b\//, ""); print }' "$srcdir/$p" |
+      xargs -r rm -f --
     msg2 "applying $p"
     patch -Np1 -i "$srcdir/$p"
   done
