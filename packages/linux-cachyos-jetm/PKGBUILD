@@ -854,13 +854,21 @@ prepare() {
     # file or directory", wg-quick exits 1 after it has built the interface, and
     # WiFiman Desktop reports TELEPORT_WG_START_FAILED (reproduced in a throwaway
     # namespace: the same ruleset loads once the fib line is removed). NFT_FIB_IPV4 and
-    # NFT_FIB_IPV6 select NFT_FIB. NFT_FIB_INET stays off: wg-quick builds its table in
-    # the ip and ip6 families, not inet. Listing nft_fib, nft_fib_ipv4 and nft_fib_ipv6
-    # in modules.always keeps localmodconfig from dropping them, since PC1 loads them
-    # only when a full tunnel comes up.
-    echo "Enabling the nftables fib expression..."
+    # NFT_FIB_IPV6 select NFT_FIB. wg-quick builds its table in the ip and ip6 families,
+    # so NFT_FIB_INET is not needed for it; it is enabled anyway so an inet-family fib
+    # rule works too. NETFILTER_XT_MATCH_COMMENT is what wg-quick's iptables branch
+    # (used when no nft binary is installed) and iptables-nft rules with a comment
+    # need. Listing the matching modules in modules.always keeps localmodconfig from
+    # dropping them, since PC1 loads them only when a full tunnel comes up.
+    # A dress rehearsal of the vendor wg-quick full-tunnel path (fwmark, ip rules,
+    # table 51820 routes, the sysctl, the nft mark rules and the teardown) passed on
+    # the 7.3.8-3 kernel in a throwaway namespace with only the fib rule removed, so
+    # nothing else in that path needs a kernel option.
+    echo "Enabling the nftables fib expression and the iptables comment match..."
     scripts/config -m NFT_FIB_IPV4
     scripts/config -m NFT_FIB_IPV6
+    scripts/config -m NFT_FIB_INET
+    scripts/config -m NETFILTER_XT_MATCH_COMMENT
 
     ### CI-only stuff
     if _is_ci_build; then
@@ -1322,7 +1330,7 @@ b2sums=('2c4431a2b5033832bb934845977ee8a6355228b41527fd70e0c3dc51453344c639710f2
         'SKIP'
         '8db78a615de3c08ced91a88b6c4131a0a5577747daad2ea117f9046161919c2b34a2af0b4d8f630a0d1df621a4db3cde8804c00e77843588ceace937a846411f'
         '4103183a51f761fcc79e38dd6c48560a1bc7e7bd952bdaa5c2fbe0bf5e1ed593f896c00cfa2ce031ce720654c2078ecdb37d6c586417c75db7356569f44cb850'
-        '27d7d419d6f178deff0190a2721002a3a8cc45ae0fee2686ddb023473f1c688eb8405175d57ab8d616ea44472066f13ffe39992f6d60e1983669d069668d7eed'
+        'a1ffb75e9f27f726ad6d3477ecf556514c71a5c28af43fcbf286cea96c34110c4d4f2ad263c7e3cf2ad6561eb8bb9509eaaff6497e0e312299d01bf9c3fa39ec'
         'c992567bd7dd8553432be496ffa1c17e2f5ebe9c7edb51945cf977e1b742dd6517c210d8843bb82744ca705efd07f8027cd7dde41b50215ebd707a34aa81462e'
         '878140c69a01b0bdc2c638bfd98483a607903a2da32811c802a282f88cbcb66017a0356f68877939e18a9ff71d0d55f2515e47a4bbed01709bc5b892c61dfe47')
 
