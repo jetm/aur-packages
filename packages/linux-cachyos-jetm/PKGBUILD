@@ -308,7 +308,7 @@ _tagrel=1
 # the same kernel version, so every build has its own `uname -r` and installs as a
 # visible upgrade. That is all it does: it does not protect the running kernel's
 # module tree, see the HAZARD above.
-pkgrel=2
+pkgrel=3
 _srcname=cachyos-${_major}.${_minor}-${_tagrel}
 # Kept short: the split packages append their own suffixes to this string
 # ("... kernel and modules", "Non-stripped vmlinux file for the ..."), so a long
@@ -836,6 +836,18 @@ prepare() {
     echo "Enabling the netfilter CONNMARK target and match..."
     scripts/config -m NETFILTER_XT_CONNMARK
 
+    # The base config has WIREGUARD off, so `ip link add type wireguard` fails with
+    # "Unknown device type" and wg-quick cannot bring up a plain WireGuard profile or
+    # WiFiman Desktop's Teleport tunnel (its daemon logs TELEPORT_WG_START_FAILED).
+    # WireGuard has no userspace fallback that is reachable here: wg-quick only falls
+    # back to wireguard-go when a binary of that name is on PATH. WIREGUARD selects
+    # NET_UDP_TUNNEL, DST_CACHE and the Curve25519 and ChaCha20-Poly1305 library
+    # options, so none of them needs its own line. Listing wireguard in modules.always
+    # keeps localmodconfig from dropping it, since PC1 loads it only when a tunnel is
+    # brought up.
+    echo "Enabling WireGuard..."
+    scripts/config -m WIREGUARD
+
     ### CI-only stuff
     if _is_ci_build; then
         echo "Detected build inside CI"
@@ -1296,7 +1308,7 @@ b2sums=('2c4431a2b5033832bb934845977ee8a6355228b41527fd70e0c3dc51453344c639710f2
         'SKIP'
         '8db78a615de3c08ced91a88b6c4131a0a5577747daad2ea117f9046161919c2b34a2af0b4d8f630a0d1df621a4db3cde8804c00e77843588ceace937a846411f'
         '4103183a51f761fcc79e38dd6c48560a1bc7e7bd952bdaa5c2fbe0bf5e1ed593f896c00cfa2ce031ce720654c2078ecdb37d6c586417c75db7356569f44cb850'
-        '1bedc10f4e0db13af96071907c90da7e13c83827b9e37172fe938539a182fc2a379fa7694a047155dfe7c508fda773b0d0abe7a66c3a1678b7bc791fc4378f6d'
+        '0385c2d2840d53cba7789f8bfc913607c45e5bb7549a5f1fdc8b1a151226dc1c1f11c4298a5e3b547f35dcf322e25a3b68c1449f835979fbe41e8c353639214c'
         'c992567bd7dd8553432be496ffa1c17e2f5ebe9c7edb51945cf977e1b742dd6517c210d8843bb82744ca705efd07f8027cd7dde41b50215ebd707a34aa81462e'
         '878140c69a01b0bdc2c638bfd98483a607903a2da32811c802a282f88cbcb66017a0356f68877939e18a9ff71d0d55f2515e47a4bbed01709bc5b892c61dfe47')
 
