@@ -29,7 +29,7 @@
       "version": "1.2.0"
     },
     "yocto-uninative-tarball": {
-      "version": "2.44+r83+g625054f30f0e"
+      "version": "2.44+r95+ga19add984c22"
     },
     "linux-cachyos-jetm": {
       "version": "7.3.8-1"
