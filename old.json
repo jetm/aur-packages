@@ -40,6 +40,9 @@
     "nah-bin": {
       "version": "2.0.0"
     },
+    "expert-lsp-bin": {
+      "version": "0.2.6"
+    },
     "uuu": {
       "version": "1.5.243"
     },

@@ -31,6 +31,7 @@ AUR package automation with nvchecker + GitHub Actions.
 | pam_rssh-jetm | [z4yx/pam_rssh](https://github.com/z4yx/pam_rssh), commit-pinned build that rejects a security-key signature made without a touch | No (manual) |
 | whatsit | [devlinman/whatsit](https://github.com/devlinman/whatsit), pinned tag build in place of upstream's own `whatsit-git`; replaces the earlier `whatsit-jetm` | Yes |
 | ente-auth-bin-jetm | [ente/ente](https://github.com/ente/ente) `auth-v*` stable tags, fork of the AUR `ente-auth-bin` | Yes |
+| expert-lsp-bin | [expert-lsp/expert](https://github.com/expert-lsp/expert) stable `vX.Y.Z` release binaries, pinned in place of the AUR `expert-git` HEAD source build | Yes |
 
 ## Secrets required
 

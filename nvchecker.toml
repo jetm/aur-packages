@@ -36,6 +36,15 @@ github = "manuelschipper/nah"
 use_max_tag = true
 prefix = "v"
 
+[expert-lsp-bin]
+source = "github"
+github = "expert-lsp/expert"
+use_max_tag = true
+prefix = "v"
+# Upstream tags release candidates (v0.1.0-rc.6) and a moving `nightly` release; a hyphenated
+# pkgver makes makepkg fail. Restrict to stable vX.Y.Z tags only.
+include_regex = '^v\d+\.\d+\.\d+$'
+
 [lavacli]
 source = "gitlab"
 gitlab = "lava/lavacli"
