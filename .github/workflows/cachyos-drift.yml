@@ -58,5 +58,10 @@ jobs:
             echo
             echo 'Port what applies to `packages/linux-cachyos-jetm/PKGBUILD`, then'
             echo 'rerun `scripts/check-cachyos-drift.sh` until it reports in sync.'
+            echo
+            echo 'A diff under `upstream-functions` that touches `_sign_modules` means'
+            echo 'upstream changed it. After porting or dismissing the change, refresh the'
+            echo 'reviewed copy: `scripts/check-cachyos-drift.sh --print-sign-modules'
+            echo '>scripts/cachyos-sign-modules.upstream`.'
           } >body.md
           gh issue create --title "$title" --body-file body.md
