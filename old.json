@@ -32,13 +32,13 @@
       "version": "2.44+r95+ga19add984c22"
     },
     "linux-cachyos-jetm": {
-      "version": "7.3.9-1"
+      "version": "7.3.10-1"
     },
     "drata-agent-bin": {
       "version": "3.9.1"
     },
     "nah-bin": {
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     "expert-lsp-bin": {
       "version": "0.2.6"
