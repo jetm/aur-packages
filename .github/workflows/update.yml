@@ -168,6 +168,95 @@ jobs:
             done
           '
 
+      # The kernel is exempt from the build below, so nothing ran prepare() between
+      # a bump and the AUR. A stable release that moved a hunk of
+      # kbuild-speedup.patch went out and failed on every host (7.3.6, 7.3.10),
+      # and a tarball signed with a key validpgpkeys does not list would fail the
+      # same way.
+      # --nobuild stops after prepare(), which downloads and verifies the sources
+      # and applies every patch, for about the cost of the download. CI is left
+      # unset so prepare() takes the path a host build takes; the PKGBUILD's one
+      # CI branch changes the kernel config, not which patches apply.
+      #
+      # continue-on-error lets the next two steps report the failure; the second
+      # fails the job, which skips Publish, the rebuild issue and the artifact
+      # upload. Nothing reaches old.json, so the next run tries the version again.
+      - name: Check that prepare() succeeds
+        id: prepare
+        if: matrix.pkg == 'linux-cachyos-jetm'
+        continue-on-error: true
+        env:
+          PKG: ${{ matrix.pkg }}
+        run: |
+          set -o pipefail
+          su -w PKG builder -c 'cd "packages/$PKG" && makepkg --syncdeps --noconfirm --nobuild' 2>&1 | tee /tmp/prepare.log
+
+      # Deduplicated on the title, which carries the version, so the daily rerun
+      # of a version that is still broken does not open an issue a day. The issue
+      # is assigned to the owner: a bot-created issue notifies nobody who is not
+      # watching, assigned or mentioned. repository_owner is a valid assignee
+      # only while the repository belongs to a user; an organisation would need
+      # another login here and in the three other issue steps.
+      - name: Open an issue when prepare() fails
+        if: matrix.pkg == 'linux-cachyos-jetm' && steps.prepare.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          pacman -S --noconfirm --needed github-cli
+          title="linux-cachyos-jetm $VERSION: prepare() failed, not published"
+          existing=$(gh issue list --repo "$REPO" --state open --limit 1000 \
+            --json title --jq '.[].title')
+          # A here-string, not a pipe: under pipefail grep -q can exit before
+          # printf finishes and turn a match into status 141.
+          if grep -Fxq -- "$title" <<<"$existing"; then
+            echo "already open: $title"
+            exit 0
+          fi
+          {
+            echo "nvchecker found $VERSION and prepare() failed on it in CI, so the"
+            echo "PKGBUILD was not published to the AUR and old.json did not move. The"
+            echo "next run tries this version again."
+            echo
+            echo 'Lines that report the failure (a rejected hunk, a bad signature, a download):'
+            echo
+            echo '```'
+            grep -E 'FAILED|saving rejects|==> ERROR|public key|could not be verified|Failure while downloading' /tmp/prepare.log | head -n 20 || true
+            echo '```'
+            echo
+            echo 'End of the makepkg log:'
+            echo
+            echo '```'
+            tail -n 15 /tmp/prepare.log
+            echo '```'
+            echo
+            echo 'A rejected hunk usually means `packages/linux-cachyos-jetm/kbuild-speedup.patch`'
+            echo 'needs a refresh for this release; an unknown public key means `validpgpkeys`'
+            echo 'is missing a key. A download failure clears itself on the next run, so close'
+            echo 'this issue if the lines above show one. To fix the other two, from main:'
+            echo
+            echo '```bash'
+            echo "scripts/update-version.sh linux-cachyos-jetm $VERSION"
+            echo '(cd packages/linux-cachyos-jetm && makepkg --nobuild --cleanbuild)'
+            echo '```'
+            echo
+            echo 'Refresh the patch or the key list until that passes, commit, then run'
+            echo '`scripts/publish.sh --committed linux-cachyos-jetm`.'
+          } >body.md
+          gh issue create --repo "$REPO" --assignee "$OWNER" \
+            --title "$title" --body-file body.md
+
+      - name: Fail when prepare() failed
+        if: matrix.pkg == 'linux-cachyos-jetm' && steps.prepare.outcome == 'failure'
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          echo "::error::prepare() failed for linux-cachyos-jetm $VERSION, so nothing was published. The issue and the Check that prepare() succeeds log have the details."
+          exit 1
+
       # linux-cachyos-jetm is exempt: it is a kernel, and a ThinLTO build with
       # debug symbols does not fit a hosted runner's disk or time. Nobody
       # consumes a binary from here anyway - the fleet builds it per host on
@@ -201,6 +290,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ matrix.version }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           # The job runs in archlinux:base-devel, which has no gh. Install it
           # here rather than in the shared tools step so only this package pays
@@ -210,8 +300,11 @@ jobs:
           # --repo, so gh does not infer it from git: the checkout belongs to
           # builder while this step runs as root, and git refuses to read a tree
           # it considers unowned - which gh surfaces as "not a git repository".
+          # --assignee: a bot-created issue notifies only watchers, assignees and
+          # people it mentions, and nobody watches this repository.
           gh issue create \
             --repo "${{ github.repository }}" \
+            --assignee "$OWNER" \
             --title "linux-cachyos-jetm $VERSION: rebuild on each host" \
             --body "$(cat <<'EOF'
           nvchecker picked up a new CachyOS release, or a change to the CachyOS
@@ -255,6 +348,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ matrix.version }}
           REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           pacman -S --noconfirm --needed github-cli
@@ -268,7 +362,7 @@ jobs:
             echo "already open: $title"
             exit 0
           fi
-          gh issue create --repo "$REPO" --title "$title" --body "$(cat <<EOF
+          gh issue create --repo "$REPO" --assignee "$OWNER" --title "$title" --body "$(cat <<EOF
           Upstream tio tagged v$VERSION. The fork (github.com/jetm/tio) does not
           have it yet, and CI does not bump or publish tio-fork-jetm - see the
           exemption in \`.github/workflows/update.yml\`.
