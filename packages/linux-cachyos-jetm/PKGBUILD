@@ -234,11 +234,6 @@ _is_lto_kernel() {
     return $?
 }
 
-_is_ci_build() {
-    [[ -n "$CI" || -n "$GITHUB_RUN_ID" ]]
-    return $?
-}
-
 # Local override for the package-name suffix, so a personally-patched kernel can
 # live alongside the distro one permanently.
 #
@@ -413,7 +408,8 @@ fi
 if [ "$_build_nvidia_open" = "yes" ]; then
     source+=("https://download.nvidia.com/XFree86/${_nv_open_pkg%"-$_nv_ver"}/${_nv_open_pkg}.tar.xz"
              "${_patchsource}/misc/nvidia/0001-fix-dsc-correct-RC-parameter-tables-to-match-VESA-DS.patch"
-             "${_patchsource}/misc/nvidia/0002-fix-dp-add-Bigscreen-Beyond-VR-headset-to-WAR-databa.patch")
+             "${_patchsource}/misc/nvidia/0002-fix-dp-add-Bigscreen-Beyond-VR-headset-to-WAR-databa.patch"
+             "${_patchsource}/misc/nvidia/0006-fix-rmapi-insert-DMA-mapping-before-DevMemoryTable-e.patch")
 fi
 
 # Use generated AutoFDO Profile
@@ -871,17 +867,6 @@ prepare() {
     scripts/config -m NFT_FIB_INET
     scripts/config -m NETFILTER_XT_MATCH_COMMENT
 
-    ### CI-only stuff
-    if _is_ci_build; then
-        echo "Detected build inside CI"
-
-        scripts/config \
-            -d CC_OPTIMIZE_FOR_PERFORMANCE_O3 \
-            -e CC_OPTIMIZE_FOR_SIZE \
-            -d DEBUG_KERNEL \
-            -e DEBUG_INFO_REDUCED
-    fi
-
     ### Enable bbr3
     if [ "$_tcp_bbr3" = "yes" ]; then
         echo "Disabling TCP_CONG_CUBIC..."
@@ -1041,13 +1026,11 @@ build() {
     make "${BUILD_FLAGS[@]}" -j"${_jobs}" all
     [ "${_launcher_effective}" != sccache ] || sccache --show-stats || true
 
-    if ! _is_ci_build; then
-        # With makepkg's CFLAGS exported (-Werror=format-security among them) this
-        # step printed "cc1: error: -Wformat-security ignored without -Wformat" in
-        # the 7.3.3-2 build log. The kernel's tools build brings its own flags, the
-        # same way the nvidia step below clears them.
-        CFLAGS= CXXFLAGS= LDFLAGS= make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
-    fi
+    # With makepkg's CFLAGS exported (-Werror=format-security among them) this
+    # step printed "cc1: error: -Wformat-security ignored without -Wformat" in
+    # the 7.3.3-2 build log. The kernel's tools build brings its own flags, the
+    # same way the nvidia step below clears them.
+    CFLAGS= CXXFLAGS= LDFLAGS= make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
 
     local MODULE_FLAGS=(
        KERNEL_UNAME="${_kernuname}"
@@ -1146,12 +1129,7 @@ _package-headers() {
 
     echo "Installing build files..."
     install -Dt "$builddir" -m644 .config Makefile Module.symvers System.map \
-        localversion.* version vmlinux
-
-    if ! _is_ci_build; then
-        install -Dt "$builddir" -m644 tools/bpf/bpftool/vmlinux.h
-    fi
-
+        localversion.* version vmlinux tools/bpf/bpftool/vmlinux.h
     install -Dt "$builddir/kernel" -m644 kernel/Makefile
     install -Dt "$builddir/arch/x86" -m644 arch/x86/Makefile
     cp -t "$builddir" -a scripts

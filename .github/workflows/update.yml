@@ -174,9 +174,10 @@ jobs:
       # and a tarball signed with a key validpgpkeys does not list would fail the
       # same way.
       # --nobuild stops after prepare(), which downloads and verifies the sources
-      # and applies every patch, for about the cost of the download. CI is left
-      # unset so prepare() takes the path a host build takes; the PKGBUILD's one
-      # CI branch changes the kernel config, not which patches apply.
+      # and applies every patch, for about the cost of the download. The PKGBUILD
+      # no longer reads CI or GITHUB_RUN_ID (that branch was removed to match
+      # upstream), so the environment cannot change what prepare() does: it is the
+      # one a host build runs.
       #
       # continue-on-error lets the next two steps report the failure; the second
       # fails the job, which skips Publish, the rebuild issue and the artifact
