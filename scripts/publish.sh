@@ -371,10 +371,11 @@ fi
 # files were copied into the AUR checkout above: makepkg rewrites pkgver in the
 # PKGBUILD it runs in when a package defines pkgver(), and the committed
 # PKGBUILD is what must be published. BUILDDIR is private to this run, so an
-# in-progress build of the same package is left alone; SRCDEST stays as the user
-# configured it, which keeps a kernel tarball from being fetched twice. The tree
-# is extracted under $tmp, which is RAM-backed on the build hosts: a kernel's is
-# about 1 GB, and the EXIT trap removes it.
+# in-progress build of the same package is left alone. With SRCDEST set in the
+# user's makepkg.conf a kernel tarball is fetched once and reused; without it the
+# sources land in $pkgdir, under $tmp, and are fetched on every run. $tmp is
+# RAM-backed on the build hosts: the extracted kernel tree is about 1 GB, and the
+# EXIT trap removes it.
 if ((committed)) && ((!skip_prepare)) &&
 	grep -Eq '^[[:space:]]*(function[[:space:]]+)?prepare[[:space:]]*\(\)' "$pkgdir/PKGBUILD"; then
 	echo "Running prepare() for $pkg before publishing (log: $tmp/prepare.log)..."
@@ -386,6 +387,10 @@ if ((committed)) && ((!skip_prepare)) &&
 			"$tmp/prepare.log" | head -n 20 >&2 || true
 		echo "  End of the makepkg log:" >&2
 		tail -n 15 "$tmp/prepare.log" >&2
+		if grep -q 'command not found' "$tmp/prepare.log"; then
+			echo "  The log shows a missing command: this host may lack a tool prepare() calls," >&2
+			echo "  which is not a problem in the commit. Install the makedepends and rerun." >&2
+		fi
 		echo "  Fix it and commit, or pass --skip-prepare if this host cannot run it." >&2
 		exit 1
 	fi
