@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Push an updated package to the AUR.
 #
-# Usage: publish.sh [--committed] [--allow-same-rev] <package-name>
+# Usage: publish.sh [--committed] [--allow-same-rev] [--skip-prepare] <package-name>
 #
 # Expects:
 #   - SSH key at ~/.ssh/aur (set up by CI or manually)
@@ -25,17 +25,28 @@ set -euo pipefail
 # The AUR already holding this pkgver-pkgrel with different content is refused.
 # Hosts that built the first copy see no upgrade to the second, and the two
 # builds share a `uname -r`. Bump pkgrel instead. --allow-same-rev overrides it,
-# for a copy nobody could have built (one whose prepare() fails, say). An
-# identical republish is not a conflict: it reports nothing to publish.
+# for a published copy nobody could have built (its prepare() fails, say); the new
+# copy must still pass the prepare() check below. An identical republish is not a
+# conflict: it reports nothing to publish.
+#
+# --committed also runs prepare() before anything is pushed, for a package whose
+# PKGBUILD defines one: `makepkg --nobuild` downloads and verifies the sources and
+# applies every patch, so a release that no longer takes the carried patches stops
+# here, as it does in CI's "Check that prepare() succeeds" step. It runs in a
+# build directory of its own and reuses the sources already in SRCDEST.
+# --skip-prepare omits it, for a host without the makedepends or the network. The
+# CI path does not use --committed and is not affected.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 committed=0
 allow_same_rev=0
+skip_prepare=0
 while [[ "${1:-}" == --* ]]; do
 	case "$1" in
 	--committed) committed=1 ;;
 	--allow-same-rev) allow_same_rev=1 ;;
+	--skip-prepare) skip_prepare=1 ;;
 	--)
 		shift
 		break
@@ -48,7 +59,7 @@ while [[ "${1:-}" == --* ]]; do
 	shift
 done
 
-pkg="${1:?Usage: publish.sh [--committed] [--allow-same-rev] <package-name>}"
+pkg="${1:?Usage: publish.sh [--committed] [--allow-same-rev] [--skip-prepare] <package-name>}"
 pkgdir="$REPO_ROOT/packages/$pkg"
 
 if ((committed)) && ((EUID == 0)); then
@@ -348,6 +359,35 @@ if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
 			echo "  by hand with --allow-same-rev (the CI workflow does not pass it)." >&2
 			exit 1
 		fi
+	fi
+fi
+
+# A PKGBUILD whose prepare() fails would reach the AUR for every user to hit, so
+# --committed runs it first. Placed here, after the revision and no-change checks,
+# so only a publish that will really happen pays for a source download.
+#
+# Only a package that defines prepare() can fail to apply its patches, so any
+# other package is not downloaded. It runs in $pkgdir, so it has to stay after the
+# files were copied into the AUR checkout above: makepkg rewrites pkgver in the
+# PKGBUILD it runs in when a package defines pkgver(), and the committed
+# PKGBUILD is what must be published. BUILDDIR is private to this run, so an
+# in-progress build of the same package is left alone; SRCDEST stays as the user
+# configured it, which keeps a kernel tarball from being fetched twice. The tree
+# is extracted under $tmp, which is RAM-backed on the build hosts: a kernel's is
+# about 1 GB, and the EXIT trap removes it.
+if ((committed)) && ((!skip_prepare)) &&
+	grep -Eq '^[[:space:]]*(function[[:space:]]+)?prepare[[:space:]]*\(\)' "$pkgdir/PKGBUILD"; then
+	echo "Running prepare() for $pkg before publishing (log: $tmp/prepare.log)..."
+	mkdir -p "$tmp/build"
+	if ! (cd "$pkgdir" && BUILDDIR="$tmp/build" makepkg --nobuild --nodeps --noconfirm) \
+		>"$tmp/prepare.log" 2>&1 </dev/null; then
+		echo "error: prepare() failed for the committed $pkg; nothing was published." >&2
+		grep -E 'FAILED|saving rejects|==> ERROR|public key|could not be verified|Failure while downloading' \
+			"$tmp/prepare.log" | head -n 20 >&2 || true
+		echo "  End of the makepkg log:" >&2
+		tail -n 15 "$tmp/prepare.log" >&2
+		echo "  Fix it and commit, or pass --skip-prepare if this host cannot run it." >&2
+		exit 1
 	fi
 fi
 
