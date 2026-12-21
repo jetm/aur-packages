@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Push an updated package to the AUR.
 #
-# Usage: publish.sh [--committed] <package-name>
+# Usage: publish.sh [--committed] [--allow-same-rev] <package-name>
 #
 # Expects:
 #   - SSH key at ~/.ssh/aur (set up by CI or manually)
@@ -21,16 +21,34 @@ set -euo pipefail
 # checksum left uncommitted in a working tree would have gone out through the
 # default mode; it was noticed before it did. Not usable as root, because
 # makepkg refuses to run there.
+#
+# The AUR already holding this pkgver-pkgrel with different content is refused.
+# Hosts that built the first copy see no upgrade to the second, and the two
+# builds share a `uname -r`. Bump pkgrel instead. --allow-same-rev overrides it,
+# for a copy nobody could have built (one whose prepare() fails, say). An
+# identical republish is not a conflict: it reports nothing to publish.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 committed=0
-if [[ "${1:-}" == "--committed" ]]; then
-	committed=1
+allow_same_rev=0
+while [[ "${1:-}" == --* ]]; do
+	case "$1" in
+	--committed) committed=1 ;;
+	--allow-same-rev) allow_same_rev=1 ;;
+	--)
+		shift
+		break
+		;;
+	*)
+		echo "error: unknown option $1" >&2
+		exit 1
+		;;
+	esac
 	shift
-fi
+done
 
-pkg="${1:?Usage: publish.sh [--committed] <package-name>}"
+pkg="${1:?Usage: publish.sh [--committed] [--allow-same-rev] <package-name>}"
 pkgdir="$REPO_ROOT/packages/$pkg"
 
 if ((committed)) && ((EUID == 0)); then
@@ -284,6 +302,53 @@ version=$(awk -F' = ' '$1 ~ /^[[:space:]]*pkgver$/ {print $2; exit}' .SRCINFO)
 if [[ -z $version ]]; then
 	echo "error: no pkgver in $pkgdir/.SRCINFO" >&2
 	exit 1
+fi
+
+# Refuse to republish a revision the AUR already has with different content.
+# Hosts that built the first copy see no upgrade to the second, and the two
+# builds report the same `uname -r`; the AUR history then cannot say which copy
+# a given machine has. The AUR's own copy is read from its HEAD, because the cp
+# above touched only the working tree. A new, empty repository has no HEAD and
+# so nothing to conflict with.
+#
+# Only files that reach a build count: PKGBUILD, .SRCINFO and the declared
+# sources, i.e. the `keep` set above. A publish that only prunes undeclared
+# files leaves every build as it was, so it is not a conflict.
+srcinfo_rev() {
+	awk -F' = ' '
+		$1 ~ /^[[:space:]]*epoch$/ && e == "" { e = $2 }
+		$1 ~ /^[[:space:]]*pkgver$/ && v == "" { v = $2 }
+		$1 ~ /^[[:space:]]*pkgrel$/ && r == "" { r = $2 }
+		END { if (v != "") print (e != "" ? e ":" : "") v "-" r }
+	'
+}
+if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+	# The repository has commits, so a .SRCINFO that cannot be read means the
+	# check could not run, not that the repository is empty. Stop rather than
+	# publish unguarded.
+	if ! published_srcinfo=$(git show HEAD:.SRCINFO 2>/dev/null) ||
+		! published_rev=$(srcinfo_rev <<<"$published_srcinfo") || [[ -z $published_rev ]]; then
+		echo "error: the AUR repository has commits but no readable pkgver in its .SRCINFO," >&2
+		echo "  so this script cannot tell whether $pkg's revision is already published." >&2
+		exit 1
+	fi
+	our_rev=$(srcinfo_rev <.SRCINFO)
+	if [[ $published_rev == "$our_rev" ]] && ((!allow_same_rev)); then
+		relevant=()
+		# -z, so a name with a space or a quote arrives raw and matches `keep`.
+		while IFS= read -r -d '' entry; do
+			changed=${entry:3}
+			[[ -n ${keep[$changed]:-} ]] && relevant+=("$changed")
+		done < <(git status --porcelain -z)
+		if ((${#relevant[@]} > 0)); then
+			echo "error: the AUR already has $pkg $our_rev, and this publish changes it:" >&2
+			printf '  %s\n' "${relevant[@]}" >&2
+			echo "  Hosts that built the published copy would see no upgrade to this one." >&2
+			echo "  Bump pkgrel. For a published copy nobody could have built, run this script" >&2
+			echo "  by hand with --allow-same-rev (the CI workflow does not pass it)." >&2
+			exit 1
+		fi
+	fi
 fi
 
 git add -A
