@@ -197,7 +197,7 @@ jobs:
       # is assigned to the owner: a bot-created issue notifies nobody who is not
       # watching, assigned or mentioned. repository_owner is a valid assignee
       # only while the repository belongs to a user; an organisation would need
-      # another login here and in the three other issue steps.
+      # another login here and in the four other issue steps.
       - name: Open an issue when prepare() fails
         if: matrix.pkg == 'linux-cachyos-jetm' && steps.prepare.outcome == 'failure'
         env:
@@ -265,12 +265,77 @@ jobs:
       # the machines are different microarchitectures. Publishing the updated
       # PKGBUILD is the useful half; whoever installs it builds it themselves,
       # which is how AUR works for any large package.
+      #
+      # continue-on-error lets the next two steps report a failed build the way
+      # the prepare() gate does; the second fails the job before Publish, so a
+      # package that does not build is never published and old.json does not move.
       - name: Build package
+        id: build
         if: matrix.pkg != 'linux-cachyos-jetm' && matrix.pkg != 'tio-fork-jetm'
+        continue-on-error: true
         env:
           PKG: ${{ matrix.pkg }}
         run: |
-          su -w PKG builder -c 'cd "packages/$PKG" && CI=1 makepkg --syncdeps --noconfirm --noarchive'
+          set -o pipefail
+          su -w PKG builder -c 'cd "packages/$PKG" && CI=1 makepkg --syncdeps --noconfirm --noarchive' 2>&1 | tee /tmp/build.log
+
+      # Deduplicated on the title, which carries the version, like the prepare()
+      # issue above; assigned to the owner for the same reason.
+      - name: Open an issue when the build fails
+        if: steps.build.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PKG: ${{ matrix.pkg }}
+          VERSION: ${{ matrix.version }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          pacman -S --noconfirm --needed github-cli
+          title="$PKG $VERSION: build failed, not published"
+          existing=$(gh issue list --repo "$REPO" --state open --limit 1000 \
+            --json title --jq '.[].title')
+          if grep -Fxq -- "$title" <<<"$existing"; then
+            echo "already open: $title"
+            exit 0
+          fi
+          {
+            echo "nvchecker found $VERSION and the build of $PKG failed on it in CI, so"
+            echo "the PKGBUILD was not published to the AUR and old.json did not move. The"
+            echo "next run tries this version again."
+            echo
+            echo 'Lines that report the failure (a rejected hunk, a compile error, a download):'
+            echo
+            echo '```'
+            grep -E 'FAILED|saving rejects|==> ERROR|error:|Failure while downloading' /tmp/build.log | head -n 20 || true
+            echo '```'
+            echo
+            echo 'End of the makepkg log:'
+            echo
+            echo '```'
+            tail -n 15 /tmp/build.log
+            echo '```'
+            echo
+            echo 'A rejected hunk in a carried patch means the patch needs a rebase onto'
+            echo 'this release. A download failure clears itself on the next run, so close'
+            echo 'this issue if the lines above show one. To reproduce, from main:'
+            echo
+            echo '```bash'
+            echo "scripts/update-version.sh $PKG $VERSION"
+            echo "(cd packages/$PKG && makepkg --syncdeps --cleanbuild)"
+            echo '```'
+          } >body.md
+          gh issue create --repo "$REPO" --assignee "$OWNER" \
+            --title "$title" --body-file body.md
+
+      - name: Fail when the build failed
+        if: steps.build.outcome == 'failure'
+        env:
+          PKG: ${{ matrix.pkg }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          echo "::error::The build of $PKG $VERSION failed, so nothing was published. The issue and the Build package log have the details."
+          exit 1
 
       - name: Publish to AUR
         if: matrix.pkg != 'tio-fork-jetm'
