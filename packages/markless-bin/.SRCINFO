@@ -1,12 +1,12 @@
 pkgbase = markless-bin
 	pkgdesc = A terminal markdown viewer with image support
 	pkgver = 0.9.29
-	pkgrel = 1
+	pkgrel = 2
 	url = https://github.com/jvanderberg/markless
 	arch = x86_64
 	arch = aarch64
 	license = MIT
-	depends = gcc-libs
+	depends = libgcc
 	depends = glibc
 	source = LICENSE-0.9.29::https://github.com/jvanderberg/markless/raw/v0.9.29/LICENSE
 	sha256sums = f476c0815f844d737efaed6049e25dbae431335ced01e963897b7856ca5c4736
