@@ -5,18 +5,20 @@ set -euo pipefail
 # CachyOS/linux-cachyos PKGBUILD.
 #
 # nvchecker only tracks the source tarball's version, so a change upstream to
-# the patch list, the pinned nvidia/zfs inputs, the makedepends or the packaging
+# the patch list, the pinned zfs input, the makedepends or the packaging
 # functions would go unnoticed. This compares the declarative lines a fork must
 # mirror plus the bodies of the _package* and _sign_modules functions, and
 # leaves the deliberate tuning (HZ, tickrate, bbr, suffix, scheduler) out of
 # scope.
 #
-# Four differences are deliberate and are kept out of the comparison:
+# Five differences are deliberate and are kept out of the comparison:
 #  - replaces=(linux-cachyos-lto[-headers]) and the matching provides, so those
 #    lines (and an if-block left holding only them) are removed from both sides.
 #  - The nvidia-580xx driver: this fork has no _build_nvidia_580xx option, so its
 #    patch URLs, its _package function and its conflicts entry are removed from
 #    both sides.
+#  - The nvidia-open module: this fork does not build it, so its patch URLs, the
+#    _nv_ver pin and its _package function are removed from both sides.
 #  - The kernel-modules-hook optdepends entry, removed from both sides.
 #  - _sign_modules, which this fork rewrites to strip without signing when
 #    CONFIG_MODULE_SIG is off. Its local body is replaced by
@@ -63,15 +65,16 @@ extract_lines() {
   # match upstream, so the local name is dropped before comparing.
   normalize <"$1" \
     | grep -v '/misc/nvidia-580xx/' \
+    | grep -v '/misc/nvidia/' \
     | sed -E 's/"[A-Za-z0-9._-]+-\$\{_major\}\.patch::/"/' \
-    | grep -E '^(_patchsource=|_nv_ver=|source\+=\(.*(_patchsource|zfs\.git)|"\$\{_patchsource\}|[0-9A-F]{40}$|(bc|binutils|cpio|gettext|glibc|libelf|libgcc|openssl|pahole|perl|python|rust|rust-bindgen|rust-src|tar|xxhash|xz|zlib|zstd|clang|llvm|lld)$)' \
+    | grep -E '^(_patchsource=|source\+=\(.*(_patchsource|zfs\.git)|"\$\{_patchsource\}|[0-9A-F]{40}$|(bc|binutils|cpio|gettext|glibc|libelf|libgcc|openssl|pahole|perl|python|rust|rust-bindgen|rust-src|tar|xxhash|xz|zlib|zstd|clang|llvm|lld)$)' \
     | sort -u || true
 }
 
 # Packaging function bodies, in file order: a reordered step is a behavior
 # change, so this one is not sorted.
 extract_functions() {
-  perl -0777 -pe 's/if _is_lto_kernel; then\n\s*provides\+=\(linux-cachyos-lto[^\n]*\n\s*replaces=[^\n]*\n\s*fi\n//g; s/^\s*(provides\+=|replaces=)\(linux-cachyos-lto[^\n]*\n//mg; s/^_package-nvidia-580xx\(\) *\{.*?^\}\n//ms; s/ "\$pkgbase-nvidia-580xx"//g; s/(\x27scx-scheds: [^\x27\n]*\x27)\n\s*"kernel-modules-hook:[^\n]*"\)/$1)/' "$1" \
+  perl -0777 -pe 's/if _is_lto_kernel; then\n\s*provides\+=\(linux-cachyos-lto[^\n]*\n\s*replaces=[^\n]*\n\s*fi\n//g; s/^\s*(provides\+=|replaces=)\(linux-cachyos-lto[^\n]*\n//mg; s/^_package-nvidia-580xx\(\) *\{.*?^\}\n//ms; s/^_package-nvidia-open\(\) *\{.*?^\}\n//ms; s/ "\$pkgbase-nvidia-580xx"//g; s/(\x27scx-scheds: [^\x27\n]*\x27)\n\s*"kernel-modules-hook:[^\n]*"\)/$1)/' "$1" \
     | awk '/^(_package[-a-z0-9]*|_sign_modules)\(\) *\{/ {p=1} p {print} /^}/ {p=0}' \
     | normalize
 }
