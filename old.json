@@ -41,7 +41,7 @@
       "version": "2.0.1"
     },
     "expert-lsp-bin": {
-      "version": "0.2.6"
+      "version": "0.2.7"
     },
     "uuu": {
       "version": "1.5.243"
@@ -59,7 +59,7 @@
       "version": "5.0.3"
     },
     "sccache-jetm": {
-      "version": "0.22.0"
+      "version": "0.23.0"
     },
     "ente-auth-bin-jetm": {
       "version": "4.4.27"
