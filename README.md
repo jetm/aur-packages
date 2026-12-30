@@ -32,6 +32,7 @@ AUR package automation with nvchecker + GitHub Actions.
 | whatsit | [devlinman/whatsit](https://github.com/devlinman/whatsit), pinned tag build in place of upstream's own `whatsit-git`; replaces the earlier `whatsit-jetm` | Yes |
 | ente-auth-bin-jetm | [ente/ente](https://github.com/ente/ente) `auth-v*` stable tags, fork of the AUR `ente-auth-bin` | Yes |
 | expert-lsp-bin | [expert-lsp/expert](https://github.com/expert-lsp/expert) stable `vX.Y.Z` release binaries, pinned in place of the AUR `expert-git` HEAD source build | Yes |
+| tgk-bin | [terminal-graphics/tgk](https://github.com/terminal-graphics/tgk) linux-x86_64 release tarball, bundled Ladybird runtime included | Yes |
 
 ## Secrets required
 

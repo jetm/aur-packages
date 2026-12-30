@@ -182,3 +182,14 @@ source = "git"
 git = "https://github.com/ente/ente"
 include_regex = '^auth-v\d+\.\d+\.\d+$'
 prefix = "auth-v"
+
+# tgk-bin installs upstream's linux-x86_64 release tarball. Upstream pushes the
+# next version's tag before it publishes that release: v0.2.1 is tagged while the
+# only release, with assets, is v0.2.0. use_max_tag would report 0.2.1 and the
+# bump would then download a tarball that does not exist, so this follows the
+# latest published release instead.
+[tgk-bin]
+source = "github"
+github = "terminal-graphics/tgk"
+use_latest_release = true
+prefix = "v"
