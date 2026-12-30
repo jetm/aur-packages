@@ -193,3 +193,14 @@ source = "github"
 github = "terminal-graphics/tgk"
 use_latest_release = true
 prefix = "v"
+
+# The source build of the same upstream release as tgk-bin above, so it reads the
+# same source and for the same reason (v0.2.1 is tagged before it is released).
+# CI does not bump, build or publish it: the build compiles the pinned Ladybird, a
+# second pin (_ladybird) that moves with each release. Like tio-fork-jetm, the
+# new release opens an issue instead; see the exemption in update.yml.
+[tgk]
+source = "github"
+github = "terminal-graphics/tgk"
+use_latest_release = true
+prefix = "v"

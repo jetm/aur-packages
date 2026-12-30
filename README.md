@@ -33,6 +33,7 @@ AUR package automation with nvchecker + GitHub Actions.
 | ente-auth-bin-jetm | [ente/ente](https://github.com/ente/ente) `auth-v*` stable tags, fork of the AUR `ente-auth-bin` | Yes |
 | expert-lsp-bin | [expert-lsp/expert](https://github.com/expert-lsp/expert) stable `vX.Y.Z` release binaries, pinned in place of the AUR `expert-git` HEAD source build | Yes |
 | tgk-bin | [terminal-graphics/tgk](https://github.com/terminal-graphics/tgk) linux-x86_64 release tarball, bundled Ladybird runtime included | Yes |
+| tgk | [terminal-graphics/tgk](https://github.com/terminal-graphics/tgk) built from source, with the pinned Ladybird runtime built natively (30 GB build directory) | No (opens an issue on each tgk release) |
 
 ## Secrets required
 

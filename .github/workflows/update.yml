@@ -137,8 +137,13 @@ jobs:
       # fork's own commits until it has been merged into jetm/tio by hand. It
       # still reaches the upload step, so old.json records the release and the
       # issue below is opened once per release rather than every day.
+      #
+      # tgk is exempt from the same three steps for a different reason: it builds
+      # the pinned Ladybird natively, which took a 30 GB build directory and 13
+      # minutes on 32 cores, and its Ladybird revision is a second pin that moves
+      # with each release. tgk-bin follows the same releases and is not exempt.
       - name: Update package version
-        if: matrix.pkg != 'tio-fork-jetm'
+        if: matrix.pkg != 'tio-fork-jetm' && matrix.pkg != 'tgk'
         env:
           PKG: ${{ matrix.pkg }}
           VERSION: ${{ matrix.version }}
@@ -271,7 +276,7 @@ jobs:
       # package that does not build is never published and old.json does not move.
       - name: Build package
         id: build
-        if: matrix.pkg != 'linux-cachyos-jetm' && matrix.pkg != 'tio-fork-jetm'
+        if: matrix.pkg != 'linux-cachyos-jetm' && matrix.pkg != 'tio-fork-jetm' && matrix.pkg != 'tgk'
         continue-on-error: true
         env:
           PKG: ${{ matrix.pkg }}
@@ -338,7 +343,7 @@ jobs:
           exit 1
 
       - name: Publish to AUR
-        if: matrix.pkg != 'tio-fork-jetm'
+        if: matrix.pkg != 'tio-fork-jetm' && matrix.pkg != 'tgk'
         env:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
           AUR_USER_NAME: ${{ secrets.AUR_USER_NAME }}
@@ -445,6 +450,49 @@ jobs:
           Then here: set \`_commit\` and \`pkgver\` in
           \`packages/tio-fork-jetm/PKGBUILD\`, regenerate \`.SRCINFO\`, build,
           commit, and run \`scripts/publish.sh tio-fork-jetm\`.
+          EOF
+          )"
+
+      # See the exemption on "Update package version". Nothing was bumped or
+      # published; this issue is the whole output for this package. The title
+      # carries the version, and an open issue with the same title suppresses a
+      # duplicate, as in the tio step above.
+      - name: Open an issue to rebuild the tgk source package
+        if: matrix.pkg == 'tgk'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          pacman -S --noconfirm --needed github-cli
+          title="tgk: rebuild the source package for $VERSION"
+          existing=$(gh issue list --repo "$REPO" --state open --limit 1000 \
+            --json title --jq '.[].title')
+          if printf '%s\n' "$existing" | grep -Fxq -- "$title"; then
+            echo "already open: $title"
+            exit 0
+          fi
+          gh issue create --repo "$REPO" --assignee "$OWNER" --title "$title" --body "$(cat <<EOF
+          Upstream published tgk v$VERSION. tgk-bin follows it automatically, but CI
+          does not bump, build or publish tgk - see the exemption in
+          \`.github/workflows/update.yml\`. The source package builds the pinned
+          Ladybird natively, so it is bumped by hand on a build host.
+
+          First set \`_ladybird\` in \`packages/tgk/PKGBUILD\` to the contents of
+          \`hosts/ladybird/LADYBIRD_REVISION\` at tag v$VERSION. The next command
+          downloads every source, and doing this first means it clones the
+          revision the build needs instead of the old one.
+
+          \`\`\`bash
+          git pull
+          scripts/update-version.sh tgk $VERSION   # pkgver, pkgrel, checksum and .SRCINFO
+          cd packages/tgk && makepkg -f            # network access, rustup, the makedepends
+          \`\`\`
+
+          Check that the xtask golden suite passes in the log, then commit and run
+          \`scripts/publish.sh --committed tgk\`.
           EOF
           )"
 

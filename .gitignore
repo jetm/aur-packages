@@ -32,6 +32,10 @@ packages/yocto-uninative-tarball/glibc/
 # the PKGBUILD pins the commit, so the clone is re-created on demand.
 packages/tio-fork-jetm/tio/
 
+# tgk builds the Ladybird commit its PKGBUILD pins (_ladybird), which makepkg
+# clones beside the PKGBUILD when SRCDEST is unset; about 1 GB, re-cloned on demand.
+packages/tgk/ladybird/
+
 # drata-agent-bin repackages upstream's release .deb (106 MB); makepkg
 # re-downloads it and the PKGBUILD pins its sha512.
 packages/drata-agent-bin/drata-agent-bin-*.deb
